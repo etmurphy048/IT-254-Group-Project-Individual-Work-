@@ -27,6 +27,7 @@ Webcam ──> Pi App.py ───── USB serial (115200) ─────> 25
   common to the Arduino — don't run a loaded servo off the Arduino's 5 V pin
 - USB webcam
 - Host: Windows PC or Raspberry Pi 4/5
+- A few Lego Parts to make a basw to hold the servo and webcam
 
 ## Setup
 
