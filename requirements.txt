@@ -1,0 +1,14 @@
+# Desktop/Pi control app for the AI vision pan tracker
+opencv-python>=4.8
+numpy>=1.24
+onnxruntime>=1.16
+pyserial>=3.5
+PyQt6>=6.5
+
+# Only needed once, to export yolov8n.pt -> yolov8n.onnx
+# ultralytics>=8.0
+
+# Optional: real camera device names in the dropdown instead of "Camera 0".
+# Windows only; without it the app falls back to numbered entries.
+# Linux/Raspberry Pi reads names from /sys/class/video4linux and needs nothing extra.
+pygrabber>=0.2; sys_platform == "win32"

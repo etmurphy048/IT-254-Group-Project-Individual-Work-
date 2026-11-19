@@ -1,0 +1,25 @@
+# Model weights (download or export these locally - see README)
+*.onnx
+*.pt
+*.h5
+*.tflite
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Arduino build output
+build/
+*.hex
+*.elf
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
