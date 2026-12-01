@@ -11,7 +11,7 @@ Platform support:
              use, so names line up with indices. Falls back to a PowerShell
              PnP query, and then to no names at all.
   Linux/Pi - /sys/class/video4linux/video<N>/name, which is index-aligned by
-             definition.
+             definition, with udev USB-ID resolution for generic UVC names.
   macOS    - not supported; callers fall back to "Camera <N>".
 """
 
@@ -38,6 +38,13 @@ __all__ = [
     "open_capture",
     "preferred_backends",
 ]
+
+# Virtual hardware codec/ISP nodes exposed on Raspberry Pi OS under /dev/video*
+_LINUX_IGNORED_PREFIXES = (
+    "bcm2835-",
+    "rpi-hevc-",
+    "pispbe",
+)
 
 
 def _names_windows_pygrabber():
@@ -75,8 +82,46 @@ def _names_windows_powershell():
     return names or None
 
 
+def _friendly_linux_camera_name(video_index, fallback_name):
+    """Resolve generic V4L2 names like 'UVC Camera (046d:09a1)' via udev's USB ID database."""
+    if not re.search(r"\([0-9a-fA-F]{4}:[0-9a-fA-F]{4}\)", fallback_name):
+        return fallback_name
+    try:
+        out = subprocess.run(
+            ["udevadm", "info", "--query=property", f"--name=/dev/video{video_index}"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except Exception:
+        return fallback_name
+    if out.returncode != 0:
+        return fallback_name
+
+    props = {}
+    for line in out.stdout.splitlines():
+        key, sep, val = line.partition("=")
+        if sep:
+            props[key] = val.strip()
+
+    vendor = props.get("ID_VENDOR_FROM_DATABASE") or props.get("ID_VENDOR", "").replace("_", " ")
+    model = props.get("ID_MODEL_FROM_DATABASE") or props.get("ID_MODEL", "").replace("_", " ")
+
+    # Strip noisy corporate suffixes like ", Inc." or "Co., Ltd."
+    vendor = re.sub(
+        r",?\s*\b(Inc\.?|Corp\.?|Co\.?,?\s*Ltd\.?|Ltd\.?)\b",
+        "",
+        vendor,
+        flags=re.IGNORECASE,
+    ).strip()
+
+    if model and vendor and vendor.lower() not in model.lower():
+        return f"{vendor} {model}"
+    return model or vendor or fallback_name
+
+
 def _names_linux():
-    """video4linux device names keyed by their /dev/videoN number."""
+    """video4linux capture device names keyed by their /dev/videoN number."""
     found = {}
     for path in sorted(glob.glob("/sys/class/video4linux/video*")):
         match = re.search(r"video(\d+)$", path)
@@ -87,8 +132,26 @@ def _names_linux():
                 name = handle.read().strip()
         except OSError:
             continue
-        if name:
-            found[int(match.group(1))] = name
+        if not name:
+            continue
+
+        # Skip Raspberry Pi internal ISP/codec nodes
+        if name.lower().startswith(_LINUX_IGNORED_PREFIXES):
+            continue
+
+        # UVC webcams expose two nodes: index 0 (video stream) and index 1
+        # (metadata). Only index 0 is capturable by OpenCV.
+        index_path = os.path.join(path, "index")
+        if os.path.exists(index_path):
+            try:
+                with open(index_path, "r", encoding="utf-8") as idx_handle:
+                    if idx_handle.read().strip() != "0":
+                        continue
+            except OSError:
+                pass
+
+        idx = int(match.group(1))
+        found[idx] = _friendly_linux_camera_name(idx, name)
     return found
 
 
@@ -183,7 +246,23 @@ def preferred_backends(purpose="stream"):
     return [0]
 
 
-def open_capture(index, width=None, height=None, purpose="stream"):
+def _lock_linux_framerate(index):
+    """Prevent UVC webcams from dropping FPS to extend exposure in low light."""
+    dev = f"/dev/video{index}"
+    # Newer Linux kernels use exposure_dynamic_framerate; older ones use
+    # exposure_auto_priority. Try both silently so either kernel works.
+    for ctrl in ("exposure_dynamic_framerate=0", "exposure_auto_priority=0"):
+        try:
+            subprocess.run(
+                ["v4l2-ctl", "-d", dev, "-c", ctrl],
+                capture_output=True,
+                timeout=2,
+            )
+        except Exception:
+            pass
+
+
+def open_capture(index, width=None, height=None, fps=30, purpose="stream"):
     """Open a camera, trying each backend in turn and releasing failed attempts.
 
     Returns an opened VideoCapture, or None. Releasing the failed handles
@@ -205,17 +284,24 @@ def open_capture(index, width=None, height=None, purpose="stream"):
         # some backends, which is harmless.
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
-        if sys.platform.startswith("linux"):
-            # USB webcams on Linux default to uncompressed YUYV, which at
-            # 640x480 eats USB bandwidth and holds the frame rate down. MJPG
-            # moves the decode onto the CPU but lets the camera run at its full
-            # rate. This has to be set before the frame size on V4L2, and is
-            # declined harmlessly by cameras that cannot do MJPG.
-            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        if purpose != "scan":
+            if sys.platform.startswith("linux"):
+                # USB webcams on Linux default to uncompressed YUYV, which at
+                # 640x480 eats USB bandwidth and holds the frame rate down. MJPG
+                # moves the decode onto the CPU but lets the camera run at its full
+                # rate. This has to be set before the frame size on V4L2, and is
+                # declined harmlessly by cameras that cannot do MJPG.
+                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
 
-        if width:
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-        if height:
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+            if width:
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+            if height:
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+            if fps:
+                cap.set(cv2.CAP_PROP_FPS, fps)
+
+            if sys.platform.startswith("linux"):
+                _lock_linux_framerate(index)
+
         return cap
     return None
