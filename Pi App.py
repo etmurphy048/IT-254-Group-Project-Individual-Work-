@@ -17,7 +17,7 @@ import onnxruntime as ort
 import serial
 import serial.tools.list_ports
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal, pyqtSlot, QMutex
-from PyQt6.QtGui import QImage, QPixmap, QKeyEvent
+from PyQt6.QtGui import QImage, QPixmap, QKeyEvent, QPalette, QColor
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QComboBox, QSlider, QVBoxLayout, QHBoxLayout, QGroupBox,
@@ -75,6 +75,7 @@ INFERENCE_THREADS = max(1, min(4, (os.cpu_count() or 2) - 1))
 # per-frame OpenCV work here (one resize, one border, a few draws) is about
 # 1 ms, so it does not need the whole machine.
 cv2.setNumThreads(2)
+
 
 def letterbox(img, new_shape=INPUT_SIZE, color=(114, 114, 114)):
     shape = img.shape[:2]
@@ -431,7 +432,7 @@ class VideoTrackerThread(QThread):
 class TrackerMainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("AI Vision Pan Tracker (Horizontal)")
+        self.setWindowTitle("AI Vision Pan Tracker")
         self.setMinimumSize(1040, 720)
 
         self.serial_conn = None
@@ -497,6 +498,13 @@ class TrackerMainWindow(QMainWindow):
         self.port_combo = QComboBox()
         self.port_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         conn_layout.addWidget(self.port_combo, 1, 1)
+
+        # Keep long USB product names from stretching the controls column
+        for combo in (self.camera_combo, self.port_combo):
+            combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            combo.setMinimumContentsLength(16)
 
         self.btn_refresh_ports = QPushButton("Refresh")
         self.btn_refresh_ports.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -731,13 +739,52 @@ class TrackerMainWindow(QMainWindow):
         else:
             super().keyPressEvent(event)
 
+    def _format_serial_port(self, port_info):
+        """Build a readable label like 'Arduino Uno (ttyACM0)' from pyserial metadata."""
+        short_dev = os.path.basename(port_info.device)
+        name = (port_info.product or "").strip()
+        if not name or name.lower() in ("n/a", short_dev.lower()):
+            desc = (port_info.description or "").strip()
+            if desc and desc.lower() not in ("n/a", short_dev.lower(), port_info.device.lower()):
+                name = desc
+
+        if not name:
+            if port_info.vid is None and short_dev.startswith(("ttyAMA", "ttyS")):
+                name = "Onboard UART"
+            else:
+                return port_info.device
+
+        # On Windows, description often already includes "(COM3)"
+        if f"({short_dev})" in name:
+            return name
+        return f"{name} ({short_dev})"
+
     def refresh_serial_ports(self):
+        previous_port = self.port_combo.currentData()
         self.port_combo.clear()
+
         ports = serial.tools.list_ports.comports()
+        # Sort USB serial devices (Arduino, CH340, FTDI, etc.) ahead of onboard Pi UARTs
+        ports.sort(key=lambda p: (p.vid is None, p.device))
+
         for p in ports:
-            self.port_combo.addItem(p.device)
+            label = self._format_serial_port(p)
+            self.port_combo.addItem(label, p.device)
+            tooltip = p.device
+            if p.manufacturer:
+                tooltip += f" — {p.manufacturer}"
+            self.port_combo.setItemData(
+                self.port_combo.count() - 1,
+                tooltip,
+                Qt.ItemDataRole.ToolTipRole,
+            )
+
         if self.port_combo.count() == 0:
-            self.port_combo.addItem("No ports found")
+            self.port_combo.addItem("No ports found", None)
+        elif previous_port:
+            restored = self.port_combo.findData(previous_port)
+            if restored != -1:
+                self.port_combo.setCurrentIndex(restored)
 
     def toggle_serial_connection(self):
         if self.serial_conn and self.serial_conn.is_open:
@@ -760,8 +807,8 @@ class TrackerMainWindow(QMainWindow):
             self.lbl_servo_pos.setText("Servo Pos: --")
             self.lbl_status.setText("Serial Disconnected")
         else:
-            port = self.port_combo.currentText()
-            if port in ("No ports found", ""):
+            port = self.port_combo.currentData()
+            if not port:
                 return
             try:
                 self.serial_conn = serial.Serial(port, 115200, timeout=0.05)
@@ -778,7 +825,7 @@ class TrackerMainWindow(QMainWindow):
                 self.serial_rx = b""
                 self.unanswered_polls = 0
                 self.position_timer.start()
-                self.lbl_status.setText(f"Connected to {port}")
+                self.lbl_status.setText(f"Connected to {self.port_combo.currentText()}")
             except Exception as e:
                 self.lbl_status.setText(f"Connection Failed: {e}")
 
@@ -1034,8 +1081,42 @@ class TrackerMainWindow(QMainWindow):
         event.accept()
 
 
+def apply_dark_theme(app: QApplication):
+    """Apply native Fusion dark palette with zero QSS overhead."""
+    app.setStyle("Fusion")
+    try:
+        app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    except AttributeError:
+        pass
+
+    dark = QPalette()
+    dark.setColor(QPalette.ColorRole.Window, QColor("#1e1e1e"))
+    dark.setColor(QPalette.ColorRole.WindowText, QColor("#e4e6eb"))
+    dark.setColor(QPalette.ColorRole.Base, QColor("#141414"))
+    dark.setColor(QPalette.ColorRole.AlternateBase, QColor("#262626"))
+    dark.setColor(QPalette.ColorRole.ToolTipBase, QColor("#262626"))
+    dark.setColor(QPalette.ColorRole.ToolTipText, QColor("#e4e6eb"))
+    dark.setColor(QPalette.ColorRole.Text, QColor("#e4e6eb"))
+    dark.setColor(QPalette.ColorRole.Button, QColor("#2d2d2d"))
+    dark.setColor(QPalette.ColorRole.ButtonText, QColor("#e4e6eb"))
+    dark.setColor(QPalette.ColorRole.BrightText, QColor("#ffffff"))
+    dark.setColor(QPalette.ColorRole.Link, QColor("#42a5f5"))
+    dark.setColor(QPalette.ColorRole.Highlight, QColor("#1976d2"))
+    dark.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+
+    dark.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, QColor("#6e6e6e"))
+    dark.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#6e6e6e"))
+    dark.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor("#6e6e6e"))
+    app.setPalette(dark)
+
+
 if __name__ == "__main__":
+    # Stop Raspberry Pi OS GTK/Wayland theme plugins from overriding Fusion
+    os.environ.pop("QT_QPA_PLATFORMTHEME", None)
+    os.environ["QT_STYLE_OVERRIDE"] = "Fusion"
+
     app = QApplication(sys.argv)
+    apply_dark_theme(app)
     window = TrackerMainWindow()
     window.show()
     sys.exit(app.exec())
