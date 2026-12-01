@@ -1,4 +1,5 @@
 # AI Vision Pan Tracker
+<img width="974" height="544" alt="image" src="https://github.com/user-attachments/assets/9d172aea-25a4-47dc-bc6f-3a2e26dec4dd" />
 
 A person-following camera turret. A desktop/Raspberry Pi app runs YOLOv8-nano person
 detection on a webcam feed, measures how far the target has drifted from the centre of
@@ -54,6 +55,7 @@ python -m venv .venv
 .venv\Scripts\activate
 # Linux / Raspberry Pi
 source .venv/bin/activate
+cd /home/username/Desktop/AI_Vision_Tracking
 
 pip install -r requirements.txt
 ```
@@ -74,10 +76,14 @@ Put the resulting `yolov8n.onnx` next to `Pi App.py`.
 ### 4. Run
 
 ```bash
-python "Pi App.py"
+
+python3 "Pi App.py"
 ```
 
 Then, in the window:
+
+<img width="975" height="703" alt="image" src="https://github.com/user-attachments/assets/c90a6acf-9d80-43a1-ae33-14231984c217" />
+
 
 1. **Scan** for cameras and pick one. Cameras are listed by device name.
 2. **Refresh** serial ports, pick the Arduino's port, **Connect Serial**.
