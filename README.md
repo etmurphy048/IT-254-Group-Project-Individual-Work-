@@ -29,7 +29,7 @@ Webcam ──> Pi App.py ───── USB serial (115200) ─────> 25
 
 - Arduino (Uno/Nano or similar) on USB
 - Hobby servo signal wire on **D9**, powered from its own 5–6 V supply with ground
-  common to the Arduino — don't run a loaded servo off the Arduino's 5 V pin
+  common to the Arduino — don't run a loaded servo off the Arduino's 5 V pin (can be run off the arduino, but may lead to stuttering/drops when using a Raspbery Pi)
 - USB webcam
 - Host: Windows PC or Raspberry Pi 4/5
 
