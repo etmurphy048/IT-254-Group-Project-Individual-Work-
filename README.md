@@ -30,7 +30,8 @@ Webcam ──> Pi App.py ───── USB serial (115200) ─────> 25
 - Arduino (Uno/Nano or similar) on USB
 - Hobby servo signal wire on **D9**, powered from its own 5–6 V supply with ground
   common to the Arduino — don't run a loaded servo off the Arduino's 5 V pin (can be run off the arduino, but may lead to stuttering/drops when using a Raspbery Pi)
-- USB webcam
+- USB webcam (image of the one used in this project)
+- <img width="450" height="450" alt="LOGQCMP_1" src="https://github.com/user-attachments/assets/d29b848e-fb96-413a-a1fa-55f7841421a9" />
 - Host: Windows PC or Raspberry Pi 4/5
 
 ## Setup
@@ -38,7 +39,7 @@ Webcam ──> Pi App.py ───── USB serial (115200) ─────> 25
 ### 1. Firmware
 
 Open `254ProjectServo/254ProjectServo.ino` in the Arduino IDE and upload it. The sketch
-centres the servo at 1500 µs on boot.
+centers the servo at 1500 µs on boot.
 
 The servo is attached as `panServo.attach(9, 500, 2500)` rather than plain
 `attach(9)`. The Servo library's default pulse limits are 544–2400 µs, so without
@@ -73,7 +74,14 @@ yolo export model=yolov8n.pt format=onnx imgsz=320
 `imgsz=320` matters: the app's `INPUT_SIZE` is 320×320 and letterboxes frames to match.
 Put the resulting `yolov8n.onnx` next to `Pi App.py`.
 
-### 4. Run
+
+
+### 4. Lego Model 
+Check files for building instructions! It's Lego so there is no correct way to build and there may be multiple ways to do this part.  
+<img width="447" height="447" alt="images" src="https://github.com/user-attachments/assets/5c8588a5-7e51-4c25-8957-79d06ec74e0d" />
+
+
+### 5. Run
 
 ```bash
 
