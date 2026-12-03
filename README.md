@@ -34,6 +34,9 @@ Webcam ──> Pi App.py ───── USB serial (115200) ─────> 25
 - <img width="450" height="450" alt="LOGQCMP_1" src="https://github.com/user-attachments/assets/d29b848e-fb96-413a-a1fa-55f7841421a9" />
 - Host: Windows PC or Raspberry Pi 4/5
 
+## [IT254 Project Documentation - Ethan Murphy.docx](https://github.com/user-attachments/files/35827358/IT254.Project.Documentation.-.Ethan.Murphy.docx)
+
+
 ## Setup
 
 ### 1. Firmware
